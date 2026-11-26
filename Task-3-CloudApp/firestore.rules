@@ -1,0 +1,61 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() > 0 && val.size() <= maxLen;
+    }
+
+    function isValidNote(data) {
+      return data.keys().hasAll(['uid', 'title', 'content', 'tag', 'isPinned', 'createdAt', 'updatedAt'])
+        && data.uid == request.auth.uid
+        && isNonEmptyString(data.title, 120)
+        && data.content is string && data.content.size() <= 2000
+        && data.tag in ['Personal', 'Tech', 'Work', 'Idea']
+        && data.isPinned is bool
+        && data.createdAt is string
+        && data.updatedAt is string;
+    }
+
+    function isValidBookmark(data) {
+      return data.keys().hasAll(['uid', 'sourceId', 'title', 'url', 'author', 'score', 'savedAt'])
+        && data.uid == request.auth.uid
+        && isNonEmptyString(data.sourceId, 64)
+        && isNonEmptyString(data.title, 240)
+        && data.url is string && data.url.size() <= 500
+        && data.author is string && data.author.size() <= 80
+        && data.score is int && data.score >= 0
+        && data.savedAt is string;
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && isNonEmptyString(request.resource.data.email, 160)
+        && isNonEmptyString(request.resource.data.displayName, 80);
+      allow delete: if false;
+
+      match /notes/{noteId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidNote(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      match /bookmarks/{bookmarkId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidBookmark(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+    }
+  }
+}
