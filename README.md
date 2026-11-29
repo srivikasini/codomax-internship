@@ -1,6 +1,6 @@
 # Codomax Internship
 
-A structured portfolio of three Flutter & Dart mobile/web applications built during the **Codomax Internship**, covering UI/Navigation, Local State & Database Logic, and REST APIs + Firebase Cloud Architecture.
+A structured portfolio of four Flutter & Dart mobile/web applications built during the **Codomax Internship**, progressing from UI/Navigation to Local Databases, Cloud/REST APIs, and Hardware/Performance Engineering.
 
 ---
 
@@ -11,6 +11,7 @@ A structured portfolio of three Flutter & Dart mobile/web applications built dur
 | **Task 1** | **TaskFlow** | UI Development, Multi-Screen Navigation & Local Alarms | Flutter `3.50.1`, Dart `3.14.0`, Material 3, `shared_preferences`, Web Audio/Notification APIs | `8095` | [`Task-1-TaskFlow/`](./Task-1-TaskFlow) |
 | **Task 2** | **SpendFlow** | App Logic, INR Formatting, Analytics & Local JSON Database | Flutter `3.50.1`, Dart `3.14.0`, Material 3, `shared_preferences`, `CustomPainter` Charts | `8096` | [`Task-2-ExpenseTracker/`](./Task-2-ExpenseTracker) |
 | **Task 3** | **CloudPulse** | REST APIs, JSON Parsing, Firebase Auth & Cloud Firestore | Flutter `3.50.1`, Dart `3.14.0`, `http`, `firebase_core`, `firebase_auth`, `cloud_firestore`, `shared_preferences` | `8097` | [`Task-3-CloudApp/`](./Task-3-CloudApp) |
+| **Task 4** | **QuickBite** | Advanced State, GPS/Camera/Gallery APIs, Profiling & Flavors | Flutter `3.50.1`, Dart `3.14.0`, `dart:js_interop` Hardware APIs, `SchedulerBinding` Profiler, Error Telemetry | `8098` | [`Task-4-QuickBite/`](./Task-4-QuickBite) |
 
 ---
 
@@ -24,7 +25,7 @@ A structured portfolio of three Flutter & Dart mobile/web applications built dur
 
 ## Quick Start (Run Any Project)
 
-Run each project on a **fixed port** so browser `localStorage` stays tied to a consistent origin across refreshes and restarts:
+Run each project on a **fixed port** so browser storage stays consistent across refreshes:
 
 ```powershell
 # Task 1 — TaskFlow (http://127.0.0.1:8095)
@@ -41,14 +42,18 @@ flutter run -d web-server --web-hostname 127.0.0.1 --web-port 8096
 cd C:\src\codomax-internship\Task-3-CloudApp
 flutter pub get
 flutter run -d web-server --web-hostname 127.0.0.1 --web-port 8097
+
+# Task 4 — QuickBite (http://127.0.0.1:8098)
+cd C:\src\codomax-internship\Task-4-QuickBite
+flutter pub get
+flutter run -d web-server --web-hostname 127.0.0.1 --web-port 8098
 ```
 
 ---
 
 ## Detailed Guides & Demo Walkthroughs
 
-Each project folder contains its own full documentation covering features, architecture, tests, and a step-by-step live demo script:
-
 - **Task 1 (`TaskFlow`)**: [`Task-1-TaskFlow/README.md`](./Task-1-TaskFlow/README.md)
 - **Task 2 (`SpendFlow`)**: [`Task-2-ExpenseTracker/README.md`](./Task-2-ExpenseTracker/README.md)
 - **Task 3 (`CloudPulse`)**: [`Task-3-CloudApp/README.md`](./Task-3-CloudApp/README.md) & [`Task-3-CloudApp/docs/FIREBASE_SCHEMA.md`](./Task-3-CloudApp/docs/FIREBASE_SCHEMA.md)
+- **Task 4 (`QuickBite`)**: [`Task-4-QuickBite/README.md`](./Task-4-QuickBite/README.md) & [`Task-4-QuickBite/docs/ARCHITECTURE_AND_PROFILING.md`](./Task-4-QuickBite/docs/ARCHITECTURE_AND_PROFILING.md)
