@@ -2,189 +2,145 @@
 
 **Codomax Internship — Task 1: UI Development & Navigation**
 
-TaskFlow is a modern, responsive Flutter productivity and to-do application designed for managing daily tasks across **Personal**, **Study**, and **Work** categories with multi-screen navigation, live search and filtering, input validation, and reliable local persistence via `SharedPreferences`.
+TaskFlow is a responsive Flutter productivity and to-do application designed for managing daily tasks across **Personal**, **Study**, and **Work** categories with multi-screen navigation, scheduled task alarms, live search & filtering, strict input validation, and reliable local persistence.
 
 ---
 
 ## Project Overview
 
-TaskFlow helps users organize daily goals with an intuitive dashboard, live completion progress tracking, structured category & status filters, detailed task views, and persistent local storage across app restarts and browser refreshes.
+TaskFlow helps users organize daily goals with an overview dashboard, real-time completion progress tracking, independent category and status filters, detailed task views, scheduled reminders, and persistent local storage across browser refreshes and app restarts.
 
-The project was upgraded from a single-screen prototype into a modular, multi-screen Flutter architecture supporting both mobile (`NavigationBar`) and wide desktop/web (`NavigationRail`) layouts.
+The interface adapts automatically between mobile screens (`NavigationBar` + `FloatingActionButton`) and wide desktop/web screens (`NavigationRail`).
 
 ---
 
 ## Features
 
-### UI & Responsive Navigation
-- **Responsive Multi-Screen Shell** (`MainShell`):
-  - **Mobile / Narrow Layout (`< 840px`)**: Bottom `NavigationBar` + `FloatingActionButton.extended`
-  - **Desktop / Web Wide Layout (`>= 840px`)**: Left `NavigationRail` + centered responsive content container
-- **5 Dedicated Screens**:
-  1. **Dashboard** — Welcome header, gradient daily progress banner, interactive statistics cards (`Total`, `Completed`, `Pending`), category breakdown tiles, inline Quick Add form, and recent tasks preview.
-  2. **My Tasks** — Full task manager with real-time search bar, separate **Status** segmented filter (`All`, `Pending`, `Completed`), **Category** filter chips (`All`, `Personal`, `Study`, `Work`), and clear-filters control.
-  3. **Add / Edit Task** — Dedicated form screen with title validation, optional notes, category selector chips, completion toggle (when editing), and double-submission protection.
-  4. **Task Details** — Complete view of task title, notes, category badge, status badge, created/updated timestamps, toggle completion/reopen button, Edit shortcut, and Delete confirmation.
-  5. **Settings & About** — App metadata, local `SharedPreferences` storage status, stored task summary, and a confirmation-protected **Clear Completed Tasks** action.
-- **UI States**: Dedicated loading spinner, distinct empty states (no tasks vs. no filter matches), inline storage error banner with Retry/Reset recovery, and floating feedback snackbars.
-
-- **Task Management & Scheduled Alarms**
-  - Add new tasks (via Dashboard Quick Add or Add/Edit screen)
-  - Schedule optional date/time **Alarms & Reminders** (`+15 min`, `+1 hour`, `Tonight 8 PM`, `Tomorrow 9 AM`, or custom date/time picker)
-  - Real-time in-app **Alarm Dialog** with **Mark Done**, **Snooze 10m**, **Send Email Reminder**, and **Dismiss**
-  - Browser desktop notifications & Web Audio chime on Web, plus pre-filled `mailto:` email reminder drafts configured in **Settings & About**
-  - Edit existing task title, notes, category, alarm time, and completion status
-  - Delete tasks with destructive-action confirmation dialog
-  - Mark pending tasks as completed and reopen completed tasks as pending
-  - Assign categories: `Personal`, `Study`, `Work`
-  - Filter independently by **Category** and **Status** (`All`, `Pending`, `Completed`)
-  - Search tasks in real time by title or notes
-  - Live statistics: Total, Completed, Pending, and completion progress percentage
-
-### Input Validation & Error Handling
-- Empty and whitespace-only title validation
-- Maximum title length (`100` characters) and notes length (`300` characters)
-- Case-insensitive duplicate title prevention
-- Concurrent submission guard (`_isSubmitting` / `_isSaving`)
-- Graceful recovery for corrupted or invalid stored JSON
-
-### Data Persistence
-- Built on `shared_preferences` (`taskflow_tasks` JSON key)
-- Backward-compatible deserialization for legacy task maps (`title`, `category`, `completed`)
-- Duplicate-load protection (`loadTasks()` guard)
-- Sequential save queue (`_enqueueSave()`) so rapid edits/toggles do not race or lose updates
+- **5-Screen Responsive Navigation (`MainShell`)**:
+  1. **Dashboard** — Brand header, gradient daily progress banner, interactive metric cards (`Total`, `Completed`, `Pending`), category breakdown tiles, inline Quick Add form (with optional alarm), and recent tasks preview.
+  2. **My Tasks** — Real-time search bar, separate **Status** segmented filter (`All`, `Pending`, `Completed`), **Category** chips (`All`, `Personal`, `Study`, `Work`), and clear-filters action.
+  3. **Add / Edit Task** — Validated form with title (`100` chars max), notes (`300` chars max), category selector chips, **Alarm & Reminder** presets (`+15 min`, `+1 hour`, `Tonight 8 PM`, `Tomorrow 9 AM`, or custom Date & Time picker), and completion toggle in edit mode.
+  4. **Task Details** — Complete view of title, notes, category & status badges, scheduled alarm (`Snooze 10 min`, `Email Reminder`), created/updated timestamps, toggle/reopen button, Edit shortcut, and confirmation-protected Delete.
+  5. **Settings & About** — Alarm sound chime toggle, Browser Notification permission & **Test Alarm** trigger, saved reminder email (`mailto:` drafts), local storage summary, **Copy Checklist**, and **Clear Done**.
+- **Scheduled Alarms & Alerts**:
+  - In-app **Task Reminder Alarm** dialog with **Mark Done**, **Snooze 10m**, **Send Email Reminder**, and **Dismiss**.
+  - Web Audio API chime and Chrome desktop notification support (`dart:js_interop` with non-web fallback stub).
+- **Data Persistence & Validation**:
+  - Local persistence via `SharedPreferences` (`taskflow_tasks`, `taskflow_settings`), backward-compatible with legacy task JSON, protected by a sequential save queue and duplicate-load guard.
+  - Empty, whitespace-only, max-length, and case-insensitive duplicate title validation.
 
 ---
 
 ## Technologies Used
 
-- **Framework**: Flutter `3.50.1` (Material 3 via `material_ui: ^1.1.0`)
+- **Framework**: Flutter `3.50.1` (Material 3 via `material_ui: ^1.11.1` / `^1.1.0`)
 - **Language**: Dart `3.14.0`
 - **Local Storage**: `shared_preferences: ^2.5.6`
-- **Testing**: `flutter_test` (unit tests for controller/storage + widget tests for UI & navigation)
-- **Linting**: `flutter_lints: ^6.0.0`
+- **Web Alerts & Audio**: Built-in `dart:js_interop` (Web Notifications API + Web Audio API)
+- **Testing & Linting**: `flutter_test`, `flutter_lints: ^6.0.0`
 
 ---
 
 ## Project Structure
 
 ```text
-codomax_todo_app/
-├── lib/
-│   ├── main.dart                         # App entry point & global ErrorWidget handler
-│   ├── app/
-│   │   ├── taskflow_app.dart             # Root MaterialApp & TaskScope setup
-│   │   └── theme.dart                    # Centralized colors & Material 3 theme
-│   ├── controllers/
-│   │   ├── task_controller.dart          # State management, filters, validation & save queue
-│   │   └── task_scope.dart               # InheritedNotifier scope for reactive UI updates
-│   ├── models/
-│   │   └── task_item.dart                # TaskItem, TaskCategory & TaskStatusFilter models
-│   ├── services/
-│   │   └── task_storage_service.dart     # SharedPreferences JSON persistence & error handling
-│   ├── screens/
-│   │   ├── main_shell.dart               # Responsive NavigationBar / NavigationRail shell
-│   │   ├── dashboard_screen.dart         # Dashboard overview, stats & Quick Add
-│   │   ├── my_tasks_screen.dart          # Search, category/status filters & full task list
-│   │   ├── add_edit_task_screen.dart     # Create / edit task form screen
-│   │   ├── task_details_screen.dart      # Detailed task view & actions
-│   │   └── settings_about_screen.dart    # App info, storage summary & clear completed
-│   └── widgets/
-│       ├── brand_header.dart             # TaskFlow header branding
-│       ├── category_badge.dart           # Category icon + colored pill badge
-│       ├── confirm_delete_dialog.dart    # Confirmation dialog for destructive actions
-│       ├── empty_state_card.dart         # Empty & no-results placeholder card
-│       ├── feedback_banner.dart          # Floating SnackBar helper & storage error banner
-│       ├── progress_banner.dart          # Gradient daily progress banner
-│       ├── stat_card.dart                # Interactive summary metric card
-│       └── task_card.dart                # Task list card with toggle, edit & delete actions
-├── test/
-│   ├── task_controller_test.dart         # Unit tests for storage, validation, filters & persistence
-│   └── widget_test.dart                  # Widget tests for UI, forms, dialogs & multi-screen nav
-├── web/
-│   ├── index.html                        # Web entry page configured for TaskFlow
-│   └── manifest.json                     # PWA manifest metadata
+Task-1-TaskFlow/
 ├── docs/
-│   └── SUBMISSION_REPORT.md              # Codomax Internship Task 1 completion report
+│   └── SUBMISSION_REPORT.md
+├── lib/
+│   ├── main.dart
+│   ├── app/
+│   │   ├── taskflow_app.dart
+│   │   └── theme.dart
+│   ├── controllers/
+│   │   ├── task_controller.dart
+│   │   └── task_scope.dart
+│   ├── models/
+│   │   └── task_item.dart
+│   ├── screens/
+│   │   ├── add_edit_task_screen.dart
+│   │   ├── dashboard_screen.dart
+│   │   ├── main_shell.dart
+│   │   ├── my_tasks_screen.dart
+│   │   ├── settings_about_screen.dart
+│   │   └── task_details_screen.dart
+│   ├── services/
+│   │   ├── reminder_platform.dart
+│   │   ├── reminder_platform_stub.dart
+│   │   ├── reminder_platform_web.dart
+│   │   └── task_storage_service.dart
+│   ├── utils/
+│   │   └── date_formatters.dart
+│   └── widgets/
+│       ├── alarm_alert_dialog.dart
+│       ├── brand_header.dart
+│       ├── category_badge.dart
+│       ├── confirm_delete_dialog.dart
+│       ├── empty_state_card.dart
+│       ├── feedback_banner.dart
+│       ├── progress_banner.dart
+│       ├── stat_card.dart
+│       └── task_card.dart
+├── test/
+│   ├── task_controller_test.dart
+│   └── widget_test.dart
+├── web/
+│   ├── index.html
+│   └── manifest.json
 ├── pubspec.yaml
 └── README.md
 ```
 
 ---
 
-## Installation & Setup
+## How to Run & Test
 
-### Prerequisites
-- Flutter SDK (`3.50.1` or compatible)
-- Dart SDK (`3.14.0` or compatible)
-- Google Chrome (for web execution) or Windows Desktop toolchain
-
-### Steps
-1. Clone or open the repository:
-   ```bash
-   cd C:\src\codomax_todo_app
-   ```
-2. Install dependencies:
-   ```bash
-   flutter pub get
-   ```
-
----
-
-## How to Run the Application
-
-### Run in Chrome (Development)
-```bash
-flutter run -d chrome
+### 1. Install Dependencies
+```powershell
+cd C:\src\codomax-internship\Task-1-TaskFlow
+flutter pub get
 ```
 
-### Run on a Fixed Port (Recommended for Testing Web Storage Across Browser Restarts)
-Using a fixed port ensures `SharedPreferences` (`localStorage`) uses the exact same origin across browser sessions:
-```bash
-flutter run -d web-server --web-hostname 127.0.0.1 --web-port 8095
-```
-Then open `http://127.0.0.1:8095` in Chrome.
-
-### Build Production Web Bundle
-```bash
-flutter build web
-```
-
-### Run on Windows Desktop
-```bash
-flutter run -d windows
-```
-
----
-
-## Testing & Quality Checks
-
-Run static analysis and automated tests:
-```bash
+### 2. Run Static Analysis & Automated Tests (`9` tests passing)
+```powershell
 flutter analyze
 flutter test
 ```
 
-### Automated Test Coverage (`8` tests passing)
-- **`test/task_controller_test.dart`** (`5` tests):
-  - Legacy JSON compatibility and duplicate-load prevention
-  - Corrupted JSON error handling and recovery reset
-  - Empty, whitespace-only, max-length, and duplicate title validation
-  - End-to-end persistence of add, edit, complete, reopen, and delete across simulated restarts
-  - Combined category, status, and search filtering
-- **`test/widget_test.dart`** (`3` tests):
-  - Dashboard Quick Add, empty/whitespace validation, completion toggle, and live statistics updates
-  - Multi-screen navigation (`Dashboard` -> `Add Task` -> `My Tasks` -> `Task Details` -> `Edit Task` -> `Delete` confirmation dialog)
-  - Wide-screen `NavigationRail` layout and `Settings & About` screen rendering
+### 3. Run in Chrome (Fixed Origin for Local Storage Persistence)
+```powershell
+flutter run -d web-server --web-hostname 127.0.0.1 --web-port 8095
+```
+Open **`http://127.0.0.1:8095`** in Chrome.
+
+### 4. Other Targets
+```powershell
+flutter build web
+flutter run -d chrome
+```
 
 ---
 
-## Screenshots
+## Detailed Demo Walkthrough
 
-> Add screenshots of the running application in `screenshots/` (`01_dashboard.png`, `02_my_tasks.png`, `03_add_edit_task.png`, `04_task_details.png`, `05_settings_about.png`) and embed them below:
+Follow these steps to demonstrate every TaskFlow capability:
 
-- **Dashboard** — Progress banner, task statistics, category overview, and quick add
-- **My Tasks** — Search bar, status segmented filter, category chips, and task list
-- **Add / Edit Task** — Validated form with category selection and notes
-- **Task Details** — Complete task overview with status toggle, edit, and delete confirmation
-- **Settings & About** — App details, `SharedPreferences` storage status, and completed-task cleanup
+1. **Dashboard & Validation**:
+   - Click **Add** with an empty field → show the inline validation message (`Task title cannot be empty.`).
+   - Add `"Review Flutter navigation"` under **Study** via Quick Add → show `Total: 1`, `Pending: 1`, and `0% completed` update immediately.
+2. **Add Task with Notes & Alarm**:
+   - Click **New Task** → enter `"Team standup notes"`, select **Work**, add notes, pick **`+15 min`** (or a custom time 1 minute ahead), and click **Create Task**.
+3. **My Tasks, Search & Dual Filters**:
+   - Switch to the **My Tasks** tab.
+   - Toggle the Status control (**All** → **Pending** → **Completed**) and Category chips (**Personal**, **Study**, **Work**).
+   - Type `"standup"` in the search bar to filter in real time.
+4. **Task Details, Complete, Reopen & Edit**:
+   - Tap a task card to open **Task Details** → show created/updated timestamps and scheduled alarm.
+   - Click **Mark as Completed** (Dashboard progress updates to `50%` or `100%`), then click **Reopen as Pending**.
+   - Click **Edit Task**, update the title, and click **Save Changes**.
+5. **Alarm Alert & Settings Utilities**:
+   - Open **Settings**, enter an optional email, click **Save Email**, and click **Test Alarm** to demonstrate the chime, browser notification, and **Task Reminder Alarm** modal (`Snooze 10m` / `Mark Done` / `Dismiss`).
+   - Click **Copy Checklist** to copy a formatted markdown checklist.
+6. **Delete Confirmation & Browser Persistence**:
+   - Delete one task and confirm the **Delete Task** modal dialog.
+   - Press **`F5`** to refresh Chrome — verify remaining tasks, completion state, and alarms reload automatically from `localStorage`.
