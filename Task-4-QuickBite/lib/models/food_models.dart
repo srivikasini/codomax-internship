@@ -27,9 +27,133 @@ enum FoodCategory {
         return 'Beverages';
     }
   }
+
+  IconData get defaultIcon {
+    switch (this) {
+      case FoodCategory.all:
+        return Icons.restaurant_menu_outlined;
+      case FoodCategory.southIndian:
+        return Icons.bakery_dining_outlined;
+      case FoodCategory.biryani:
+        return Icons.dinner_dining_outlined;
+      case FoodCategory.pizza:
+        return Icons.local_pizza_outlined;
+      case FoodCategory.desserts:
+        return Icons.cake_outlined;
+      case FoodCategory.beverages:
+        return Icons.coffee_outlined;
+    }
+  }
+
+  static List<FoodCategory> get selectable => const [
+        FoodCategory.southIndian,
+        FoodCategory.biryani,
+        FoodCategory.pizza,
+        FoodCategory.desserts,
+        FoodCategory.beverages,
+      ];
+
+  static FoodCategory fromString(String? raw) {
+    final normalized = raw?.trim().toLowerCase() ?? '';
+    for (final cat in FoodCategory.values) {
+      if (cat.name.toLowerCase() == normalized ||
+          cat.label.toLowerCase() == normalized) {
+        return cat;
+      }
+    }
+    return FoodCategory.southIndian;
+  }
 }
 
-/// Dish item offered by a restaurant.
+/// Supported payment channels in QuickBite.
+enum PaymentChannel {
+  upi,
+  card,
+  netBanking,
+  wallet,
+  cod;
+
+  String get label {
+    switch (this) {
+      case PaymentChannel.upi:
+        return 'UPI';
+      case PaymentChannel.card:
+        return 'Card';
+      case PaymentChannel.netBanking:
+        return 'NetBanking';
+      case PaymentChannel.wallet:
+        return 'Wallet';
+      case PaymentChannel.cod:
+        return 'Cash on Delivery';
+    }
+  }
+
+  IconData get icon {
+    switch (this) {
+      case PaymentChannel.upi:
+        return Icons.qr_code_2;
+      case PaymentChannel.card:
+        return Icons.credit_card_outlined;
+      case PaymentChannel.netBanking:
+        return Icons.account_balance_outlined;
+      case PaymentChannel.wallet:
+        return Icons.account_balance_wallet_outlined;
+      case PaymentChannel.cod:
+        return Icons.payments_outlined;
+    }
+  }
+
+  static PaymentChannel fromString(String? raw) {
+    final normalized = raw?.trim().toLowerCase() ?? '';
+    for (final c in PaymentChannel.values) {
+      if (c.name.toLowerCase() == normalized ||
+          c.label.toLowerCase() == normalized) {
+        return c;
+      }
+    }
+    return PaymentChannel.upi;
+  }
+}
+
+/// Persisted payment option configured by the user.
+class SavedPaymentMethod {
+  const SavedPaymentMethod({
+    required this.id,
+    required this.channel,
+    required this.label,
+    required this.detail,
+    this.isCustom = false,
+  });
+
+  final String id;
+  final PaymentChannel channel;
+  final String label;
+  final String detail;
+  final bool isCustom;
+
+  String get displayName =>
+      detail.isNotEmpty ? '$label ($detail)' : label;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'channel': channel.name,
+        'label': label,
+        'detail': detail,
+        'isCustom': isCustom,
+      };
+
+  factory SavedPaymentMethod.fromJson(Map<String, dynamic> json) {
+    return SavedPaymentMethod(
+      id: (json['id'] as String?) ?? '',
+      channel: PaymentChannel.fromString(json['channel'] as String?),
+      label: (json['label'] as String?) ?? 'UPI',
+      detail: (json['detail'] as String?) ?? '',
+      isCustom: json['isCustom'] as bool? ?? true,
+    );
+  }
+}
+
+/// Dish item offered on the menu (supports custom creation, availability, and deletion).
 class MenuDish {
   const MenuDish({
     required this.id,
@@ -43,6 +167,8 @@ class MenuDish {
     required this.rating,
     required this.prepMinutes,
     required this.icon,
+    this.isAvailable = true,
+    this.isCustom = false,
   });
 
   final String id;
@@ -56,6 +182,68 @@ class MenuDish {
   final double rating;
   final int prepMinutes;
   final IconData icon;
+  final bool isAvailable;
+  final bool isCustom;
+
+  MenuDish copyWith({
+    String? name,
+    String? description,
+    double? priceInr,
+    FoodCategory? category,
+    bool? isVeg,
+    bool? isAvailable,
+  }) {
+    return MenuDish(
+      id: id,
+      restaurantId: restaurantId,
+      restaurantName: restaurantName,
+      name: name ?? this.name,
+      description: description ?? this.description,
+      priceInr: priceInr ?? this.priceInr,
+      category: category ?? this.category,
+      isVeg: isVeg ?? this.isVeg,
+      rating: rating,
+      prepMinutes: prepMinutes,
+      icon: icon,
+      isAvailable: isAvailable ?? this.isAvailable,
+      isCustom: isCustom,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'restaurantId': restaurantId,
+        'restaurantName': restaurantName,
+        'name': name,
+        'description': description,
+        'priceInr': priceInr,
+        'category': category.name,
+        'isVeg': isVeg,
+        'rating': rating,
+        'prepMinutes': prepMinutes,
+        'isAvailable': isAvailable,
+        'isCustom': isCustom,
+      };
+
+  factory MenuDish.fromJson(Map<String, dynamic> json) {
+    final category = FoodCategory.fromString(json['category'] as String?);
+    return MenuDish(
+      id: (json['id'] as String?) ?? '',
+      restaurantId: (json['restaurantId'] as String?) ?? 'rest_custom',
+      restaurantName:
+          (json['restaurantName'] as String?) ?? 'Chef Special Kitchen',
+      name: (json['name'] as String?) ?? 'Special Dish',
+      description: (json['description'] as String?) ?? '',
+      priceInr: (json['priceInr'] as num?)?.toDouble() ?? 100.0,
+      category: category,
+      isVeg: json['isVeg'] as bool? ?? true,
+      rating: (json['rating'] as num?)?.toDouble() ?? 4.7,
+      prepMinutes: (json['prepMinutes'] as num?)?.toInt() ?? 15,
+      icon: category.defaultIcon,
+      isAvailable: json['isAvailable'] as bool? ?? true,
+      isCustom: json['isCustom'] as bool? ?? false,
+    );
+  }
 }
 
 /// Partner restaurant catalog item.
@@ -68,7 +256,6 @@ class Restaurant {
     required this.deliveryMinutes,
     required this.distanceKm,
     required this.accentColor,
-    required this.dishes,
   });
 
   final String id;
@@ -78,7 +265,6 @@ class Restaurant {
   final int deliveryMinutes;
   final double distanceKm;
   final Color accentColor;
-  final List<MenuDish> dishes;
 }
 
 /// Cart line item with optional add-on customization.

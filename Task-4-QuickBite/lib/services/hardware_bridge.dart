@@ -24,26 +24,60 @@ enum DevicePermissionState {
   }
 }
 
-/// GPS coordinate reading captured from device hardware or manual preset.
+/// GPS coordinate reading or saved delivery address.
 class DeviceLocation {
   const DeviceLocation({
+    this.id = '',
     required this.latitude,
     required this.longitude,
     required this.accuracyMeters,
     required this.label,
     required this.capturedAt,
+    this.addressLine = '',
     this.isMockPreset = false,
+    this.isCustom = false,
   });
 
+  final String id;
   final double latitude;
   final double longitude;
   final double accuracyMeters;
   final String label;
+  final String addressLine;
   final DateTime capturedAt;
   final bool isMockPreset;
+  final bool isCustom;
 
   String get formattedCoords =>
       '${latitude.toStringAsFixed(4)}° N, ${longitude.toStringAsFixed(4)}° E';
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'latitude': latitude,
+        'longitude': longitude,
+        'accuracyMeters': accuracyMeters,
+        'label': label,
+        'addressLine': addressLine,
+        'capturedAt': capturedAt.toIso8601String(),
+        'isMockPreset': isMockPreset,
+        'isCustom': isCustom,
+      };
+
+  factory DeviceLocation.fromJson(Map<String, dynamic> json) {
+    return DeviceLocation(
+      id: (json['id'] as String?) ?? '',
+      latitude: (json['latitude'] as num?)?.toDouble() ?? 13.0827,
+      longitude: (json['longitude'] as num?)?.toDouble() ?? 80.2707,
+      accuracyMeters: (json['accuracyMeters'] as num?)?.toDouble() ?? 15.0,
+      label: (json['label'] as String?) ?? 'Saved Address',
+      addressLine: (json['addressLine'] as String?) ?? '',
+      capturedAt: json['capturedAt'] is String
+          ? (DateTime.tryParse(json['capturedAt'] as String) ?? DateTime.now())
+          : DateTime.now(),
+      isMockPreset: json['isMockPreset'] as bool? ?? true,
+      isCustom: json['isCustom'] as bool? ?? true,
+    );
+  }
 }
 
 /// Image captured via camera overlay or selected from device gallery.

@@ -10,7 +10,7 @@ import '../models/food_models.dart';
 import '../services/error_telemetry_service.dart';
 import '../services/hardware_bridge.dart';
 
-/// Action-dispatched state store managing QuickBite catalog, cart, GPS, camera, and orders.
+/// Action-dispatched state store managing QuickBite menu CRUD, locations, payments, cart & orders.
 class QuickBiteStore extends ChangeNotifier {
   QuickBiteStore({
     required this.config,
@@ -20,17 +20,17 @@ class QuickBiteStore extends ChangeNotifier {
   })  : _hardware = hardwareAdapter ?? createHardwareAdapter(),
         _prefsProvider = prefsProvider ?? SharedPreferences.getInstance {
     _notificationPermission = _hardware.notificationPermissionState;
-    _selectedLocation = DeviceLocation(
-      latitude: 13.0827,
-      longitude: 80.2707,
-      accuracyMeters: 20,
-      label: 'Anna Nagar, Chennai (Default)',
-      capturedAt: DateTime.now(),
-      isMockPreset: true,
-    );
+    _dishes.addAll(_defaultDishes());
+    _savedLocations.addAll(_defaultLocations());
+    _selectedLocation = _savedLocations.first;
+    _paymentMethods.addAll(_defaultPaymentMethods());
+    _selectedPaymentId = _paymentMethods.first.id;
   }
 
   static const String _favoritesKey = 'quickbite_favorites_v1';
+  static const String _menuKey = 'quickbite_menu_v1';
+  static const String _locationsKey = 'quickbite_locations_v1';
+  static const String _paymentsKey = 'quickbite_payments_v1';
 
   final AppConfig config;
   final ErrorTelemetryService errorTelemetry;
@@ -38,7 +38,8 @@ class QuickBiteStore extends ChangeNotifier {
   final Future<SharedPreferences> Function() _prefsProvider;
 
   // Catalog & filters
-  final List<Restaurant> _restaurants = _buildCatalog();
+  final List<Restaurant> _restaurants = _defaultRestaurants();
+  final List<MenuDish> _dishes = [];
   FoodCategory _selectedCategory = FoodCategory.all;
   bool _vegOnly = false;
   String _searchQuery = '';
@@ -47,9 +48,13 @@ class QuickBiteStore extends ChangeNotifier {
   // Cart & checkout state
   final List<CartItem> _cart = [];
   String _couponCode = '';
-  String _paymentMethod = 'UPI';
 
-  // Hardware & permissions state
+  // Saved payment methods
+  final List<SavedPaymentMethod> _paymentMethods = [];
+  late String _selectedPaymentId;
+
+  // Hardware & saved locations
+  final List<DeviceLocation> _savedLocations = [];
   late DeviceLocation _selectedLocation;
   bool _isDetectingLocation = false;
   DevicePermissionState _locationPermission = DevicePermissionState.prompt;
@@ -61,9 +66,11 @@ class QuickBiteStore extends ChangeNotifier {
   final List<FoodOrder> _orders = [];
   final List<StoreActionLog> _actionLogs = [];
   int _orderCounter = 100;
+  int _idCounter = 0;
 
   UnmodifiableListView<Restaurant> get restaurants =>
       UnmodifiableListView(_restaurants);
+  UnmodifiableListView<MenuDish> get allDishes => UnmodifiableListView(_dishes);
   FoodCategory get selectedCategory => _selectedCategory;
   bool get vegOnly => _vegOnly;
   String get searchQuery => _searchQuery;
@@ -71,8 +78,21 @@ class QuickBiteStore extends ChangeNotifier {
 
   UnmodifiableListView<CartItem> get cart => UnmodifiableListView(_cart);
   String get couponCode => _couponCode;
-  String get paymentMethod => _paymentMethod;
 
+  UnmodifiableListView<SavedPaymentMethod> get paymentMethods =>
+      UnmodifiableListView(_paymentMethods);
+  String get selectedPaymentId => _selectedPaymentId;
+  SavedPaymentMethod get selectedPaymentMethod {
+    return _paymentMethods.firstWhere(
+      (m) => m.id == _selectedPaymentId,
+      orElse: () => _paymentMethods.first,
+    );
+  }
+
+  String get paymentMethod => selectedPaymentMethod.displayName;
+
+  UnmodifiableListView<DeviceLocation> get savedLocations =>
+      UnmodifiableListView(_savedLocations);
   DeviceLocation get selectedLocation => _selectedLocation;
   bool get isDetectingLocation => _isDetectingLocation;
   DevicePermissionState get locationPermission => _locationPermission;
@@ -117,30 +137,26 @@ class QuickBiteStore extends ChangeNotifier {
 
   List<MenuDish> get filteredDishes {
     final q = _searchQuery.trim().toLowerCase();
-    final matches = <MenuDish>[];
-
-    for (final restaurant in _restaurants) {
-      for (final dish in restaurant.dishes) {
-        if (_selectedCategory != FoodCategory.all &&
-            dish.category != _selectedCategory) {
-          continue;
-        }
-        if (_vegOnly && !dish.isVeg) continue;
-        if (q.isNotEmpty) {
-          final inName = dish.name.toLowerCase().contains(q);
-          final inRest = dish.restaurantName.toLowerCase().contains(q);
-          final inDesc = dish.description.toLowerCase().contains(q);
-          if (!inName && !inRest && !inDesc) continue;
-        }
-        matches.add(dish);
+    return _dishes.where((dish) {
+      if (_selectedCategory != FoodCategory.all &&
+          dish.category != _selectedCategory) {
+        return false;
       }
-    }
-    return matches;
+      if (_vegOnly && !dish.isVeg) return false;
+      if (q.isNotEmpty) {
+        final inName = dish.name.toLowerCase().contains(q);
+        final inRest = dish.restaurantName.toLowerCase().contains(q);
+        final inDesc = dish.description.toLowerCase().contains(q);
+        if (!inName && !inRest && !inDesc) return false;
+      }
+      return true;
+    }).toList(growable: false);
   }
 
   Future<void> initialize() async {
     try {
       final prefs = await _prefsProvider();
+
       final rawFavs = prefs.getString(_favoritesKey);
       if (rawFavs != null && rawFavs.isNotEmpty) {
         final decoded = jsonDecode(rawFavs);
@@ -150,7 +166,56 @@ class QuickBiteStore extends ChangeNotifier {
             ..addAll(decoded.whereType<String>());
         }
       }
-      _recordAction('INIT_STORE', 'Loaded favorites & ${config.environment.label} config');
+
+      final rawMenu = prefs.getString(_menuKey);
+      if (rawMenu != null && rawMenu.isNotEmpty) {
+        final decoded = jsonDecode(rawMenu);
+        if (decoded is List) {
+          _dishes
+            ..clear()
+            ..addAll(
+              decoded
+                  .whereType<Map>()
+                  .map((m) => MenuDish.fromJson(Map<String, dynamic>.from(m))),
+            );
+        }
+      }
+
+      final rawLocations = prefs.getString(_locationsKey);
+      if (rawLocations != null && rawLocations.isNotEmpty) {
+        final decoded = jsonDecode(rawLocations);
+        if (decoded is List && decoded.isNotEmpty) {
+          _savedLocations
+            ..clear()
+            ..addAll(
+              decoded
+                  .whereType<Map>()
+                  .map((m) => DeviceLocation.fromJson(Map<String, dynamic>.from(m))),
+            );
+          _selectedLocation = _savedLocations.first;
+        }
+      }
+
+      final rawPayments = prefs.getString(_paymentsKey);
+      if (rawPayments != null && rawPayments.isNotEmpty) {
+        final decoded = jsonDecode(rawPayments);
+        if (decoded is List && decoded.isNotEmpty) {
+          _paymentMethods
+            ..clear()
+            ..addAll(
+              decoded.whereType<Map>().map(
+                    (m) =>
+                        SavedPaymentMethod.fromJson(Map<String, dynamic>.from(m)),
+                  ),
+            );
+          _selectedPaymentId = _paymentMethods.first.id;
+        }
+      }
+
+      _recordAction(
+        'INIT_STORE',
+        'Loaded ${_dishes.length} dishes, ${_savedLocations.length} locations, ${_paymentMethods.length} payments',
+      );
       notifyListeners();
     } catch (e, st) {
       errorTelemetry.recordError(
@@ -160,6 +225,184 @@ class QuickBiteStore extends ChangeNotifier {
       );
     }
   }
+
+  // --- Dynamic Menu CRUD ---
+
+  Future<MenuDish> addDish({
+    required String name,
+    required String restaurantName,
+    required double priceInr,
+    required FoodCategory category,
+    required bool isVeg,
+    String description = '',
+    int prepMinutes = 15,
+  }) async {
+    _idCounter++;
+    final dish = MenuDish(
+      id: 'dish_custom_${DateTime.now().microsecondsSinceEpoch}_$_idCounter',
+      restaurantId: 'rest_custom',
+      restaurantName: restaurantName.trim().isEmpty
+          ? 'Chef Special Kitchen'
+          : restaurantName.trim(),
+      name: name.trim(),
+      description: description.trim().isEmpty
+          ? 'Freshly prepared ${isVeg ? 'vegetarian' : 'house special'} dish.'
+          : description.trim(),
+      priceInr: double.parse(priceInr.toStringAsFixed(0)),
+      category: category,
+      isVeg: isVeg,
+      rating: 4.8,
+      prepMinutes: prepMinutes,
+      icon: category.defaultIcon,
+      isAvailable: true,
+      isCustom: true,
+    );
+
+    _dishes.insert(0, dish);
+    _recordAction('MENU_ADD', '${dish.name} (₹${dish.priceInr.round()})');
+    notifyListeners();
+    await _persistList(_menuKey, _dishes.map((d) => d.toJson()).toList());
+    return dish;
+  }
+
+  Future<void> toggleDishAvailability(String dishId) async {
+    final idx = _dishes.indexWhere((d) => d.id == dishId);
+    if (idx == -1) return;
+
+    final nextAvail = !_dishes[idx].isAvailable;
+    _dishes[idx] = _dishes[idx].copyWith(isAvailable: nextAvail);
+    if (!nextAvail) {
+      _cart.removeWhere((c) => c.dish.id == dishId);
+    }
+    _recordAction(
+      'MENU_AVAILABILITY',
+      '${_dishes[idx].name} -> ${nextAvail ? 'Available' : 'Unavailable'}',
+    );
+    notifyListeners();
+    await _persistList(_menuKey, _dishes.map((d) => d.toJson()).toList());
+  }
+
+  Future<void> deleteDish(String dishId) async {
+    final idx = _dishes.indexWhere((d) => d.id == dishId);
+    if (idx == -1) return;
+    final removed = _dishes.removeAt(idx);
+    _cart.removeWhere((c) => c.dish.id == dishId);
+    _recordAction('MENU_DELETE', removed.name);
+    notifyListeners();
+    await _persistList(_menuKey, _dishes.map((d) => d.toJson()).toList());
+  }
+
+  Future<void> restoreDefaultMenu() async {
+    final customOnly = _dishes.where((d) => d.isCustom).toList();
+    _dishes
+      ..clear()
+      ..addAll(customOnly)
+      ..addAll(_defaultDishes());
+    _recordAction('MENU_RESTORE', 'Restored default menu catalog');
+    notifyListeners();
+    await _persistList(_menuKey, _dishes.map((d) => d.toJson()).toList());
+  }
+
+  // --- Dynamic Delivery Locations ---
+
+  Future<DeviceLocation> addCustomLocation({
+    required String label,
+    required String addressLine,
+    double? latitude,
+    double? longitude,
+  }) async {
+    _idCounter++;
+    final loc = DeviceLocation(
+      id: 'loc_${DateTime.now().microsecondsSinceEpoch}_$_idCounter',
+      latitude: latitude ?? _selectedLocation.latitude,
+      longitude: longitude ?? _selectedLocation.longitude,
+      accuracyMeters: 12,
+      label: label.trim(),
+      addressLine: addressLine.trim(),
+      capturedAt: DateTime.now(),
+      isMockPreset: false,
+      isCustom: true,
+    );
+
+    _savedLocations.insert(0, loc);
+    _selectedLocation = loc;
+    _recordAction('LOCATION_ADD', loc.label);
+    notifyListeners();
+    await _persistList(
+      _locationsKey,
+      _savedLocations.map((l) => l.toJson()).toList(),
+    );
+    return loc;
+  }
+
+  void selectLocation(DeviceLocation location) {
+    _selectedLocation = location;
+    _recordAction('LOCATION_SELECT', location.label);
+    notifyListeners();
+  }
+
+  Future<void> deleteSavedLocation(String id) async {
+    if (_savedLocations.length <= 1) return;
+    _savedLocations.removeWhere((l) => l.id == id);
+    if (_selectedLocation.id == id) {
+      _selectedLocation = _savedLocations.first;
+    }
+    _recordAction('LOCATION_DELETE', id);
+    notifyListeners();
+    await _persistList(
+      _locationsKey,
+      _savedLocations.map((l) => l.toJson()).toList(),
+    );
+  }
+
+  // --- Dynamic Payment Methods ---
+
+  Future<SavedPaymentMethod> addPaymentMethod({
+    required PaymentChannel channel,
+    required String label,
+    required String detail,
+  }) async {
+    _idCounter++;
+    final method = SavedPaymentMethod(
+      id: 'pay_${DateTime.now().microsecondsSinceEpoch}_$_idCounter',
+      channel: channel,
+      label: label.trim(),
+      detail: detail.trim(),
+      isCustom: true,
+    );
+    _paymentMethods.add(method);
+    _selectedPaymentId = method.id;
+    _recordAction('PAYMENT_ADD', method.displayName);
+    notifyListeners();
+    await _persistList(
+      _paymentsKey,
+      _paymentMethods.map((m) => m.toJson()).toList(),
+    );
+    return method;
+  }
+
+  void selectPaymentMethod(String id) {
+    if (!_paymentMethods.any((m) => m.id == id)) return;
+    _selectedPaymentId = id;
+    _recordAction('PAYMENT_SELECT', selectedPaymentMethod.displayName);
+    notifyListeners();
+  }
+
+  Future<void> deletePaymentMethod(String id) async {
+    if (_paymentMethods.length <= 1) return;
+    _paymentMethods.removeWhere((m) => m.id == id);
+    if (_selectedPaymentId == id) {
+      _selectedPaymentId = _paymentMethods.first.id;
+    }
+    _recordAction('PAYMENT_DELETE', id);
+    notifyListeners();
+    await _persistList(
+      _paymentsKey,
+      _paymentMethods.map((m) => m.toJson()).toList(),
+    );
+  }
+
+  // --- Filters, Favorites & Cart ---
 
   void setCategory(FoodCategory category) {
     _selectedCategory = category;
@@ -204,6 +447,7 @@ class QuickBiteStore extends ChangeNotifier {
   }
 
   void addToCart(MenuDish dish, {bool extraTopping = false}) {
+    if (!dish.isAvailable) return;
     final key = '${dish.id}_${extraTopping ? 'extra' : 'std'}';
     final idx = _cart.indexWhere((c) => c.lineKey == key);
     if (idx == -1) {
@@ -254,11 +498,7 @@ class QuickBiteStore extends ChangeNotifier {
     return 'Coupon $normalized applied!';
   }
 
-  void setPaymentMethod(String method) {
-    _paymentMethod = method;
-    _recordAction('SET_PAYMENT', method);
-    notifyListeners();
-  }
+  // --- Hardware & Orders ---
 
   Future<String?> detectLiveGpsLocation() async {
     _isDetectingLocation = true;
@@ -282,23 +522,6 @@ class QuickBiteStore extends ChangeNotifier {
       _isDetectingLocation = false;
       notifyListeners();
     }
-  }
-
-  void selectPresetLocation({
-    required String label,
-    required double lat,
-    required double lng,
-  }) {
-    _selectedLocation = DeviceLocation(
-      latitude: lat,
-      longitude: lng,
-      accuracyMeters: 15,
-      label: label,
-      capturedAt: DateTime.now(),
-      isMockPreset: true,
-    );
-    _recordAction('LOCATION_PRESET', label);
-    notifyListeners();
   }
 
   Future<PickedPhoto?> captureOrPickPhoto({required bool fromCamera}) async {
@@ -347,7 +570,7 @@ class QuickBiteStore extends ChangeNotifier {
       deliveryFeeInr: cartDeliveryFeeInr,
       discountInr: cartDiscountInr,
       totalInr: cartGrandTotalInr,
-      paymentMethod: _paymentMethod,
+      paymentMethod: paymentMethod,
       deliveryLocation: _selectedLocation,
       status: OrderStatus.placed,
       placedAt: DateTime.now(),
@@ -358,7 +581,7 @@ class QuickBiteStore extends ChangeNotifier {
     _couponCode = '';
     _recordAction(
       'ORDER_PLACED',
-      '${order.id} • ₹${order.totalInr.round()}',
+      '${order.id} • ₹${order.totalInr.round()} (${order.paymentMethod})',
     );
     notifyListeners();
 
@@ -411,7 +634,9 @@ class QuickBiteStore extends ChangeNotifier {
 
   void triggerTestError() {
     try {
-      throw StateError('Simulated diagnostics exception for error-boundary verification.');
+      throw StateError(
+        'Simulated diagnostics exception for error-boundary verification.',
+      );
     } catch (e, st) {
       errorTelemetry.recordError(
         source: 'Diagnostics.SimulatedError',
@@ -420,6 +645,19 @@ class QuickBiteStore extends ChangeNotifier {
       );
       _recordAction('ERROR_CAPTURED', e.toString());
       notifyListeners();
+    }
+  }
+
+  Future<void> _persistList(String key, List<Map<String, dynamic>> items) async {
+    try {
+      final prefs = await _prefsProvider();
+      await prefs.setString(key, jsonEncode(items));
+    } catch (e, st) {
+      errorTelemetry.recordError(
+        source: 'QuickBiteStore.persist',
+        error: e,
+        stackTrace: st,
+      );
     }
   }
 
@@ -437,7 +675,7 @@ class QuickBiteStore extends ChangeNotifier {
     }
   }
 
-  static List<Restaurant> _buildCatalog() {
+  static List<Restaurant> _defaultRestaurants() {
     return const [
       Restaurant(
         id: 'rest_madras',
@@ -447,47 +685,6 @@ class QuickBiteStore extends ChangeNotifier {
         deliveryMinutes: 22,
         distanceKm: 1.8,
         accentColor: Color(0xFFEA580C),
-        dishes: [
-          MenuDish(
-            id: 'dish_dosa',
-            restaurantId: 'rest_madras',
-            restaurantName: 'Madras Spice Kitchen',
-            name: 'Ghee Roast Masala Dosa',
-            description: 'Crispy dosa with spiced potato masala, sambar & 3 chutneys.',
-            priceInr: 140,
-            category: FoodCategory.southIndian,
-            isVeg: true,
-            rating: 4.9,
-            prepMinutes: 12,
-            icon: Icons.bakery_dining_outlined,
-          ),
-          MenuDish(
-            id: 'dish_idli',
-            restaurantId: 'rest_madras',
-            restaurantName: 'Madras Spice Kitchen',
-            name: 'Podi Mini Idli Platter',
-            description: '12 mini idlis tossed in homemade gun-powder & pure ghee.',
-            priceInr: 110,
-            category: FoodCategory.southIndian,
-            isVeg: true,
-            rating: 4.7,
-            prepMinutes: 10,
-            icon: Icons.rice_bowl_outlined,
-          ),
-          MenuDish(
-            id: 'dish_coffee',
-            restaurantId: 'rest_madras',
-            restaurantName: 'Madras Spice Kitchen',
-            name: 'Kumbakonam Filter Coffee',
-            description: 'Traditional brass-dabara frothy decoction filter coffee.',
-            priceInr: 65,
-            category: FoodCategory.beverages,
-            isVeg: true,
-            rating: 4.9,
-            prepMinutes: 5,
-            icon: Icons.coffee_outlined,
-          ),
-        ],
       ),
       Restaurant(
         id: 'rest_royal',
@@ -497,34 +694,6 @@ class QuickBiteStore extends ChangeNotifier {
         deliveryMinutes: 30,
         distanceKm: 3.1,
         accentColor: Color(0xFFB45309),
-        dishes: [
-          MenuDish(
-            id: 'dish_cbiryani',
-            restaurantId: 'rest_royal',
-            restaurantName: 'Royal Handi Biryani',
-            name: 'Chicken Dum Biryani',
-            description: 'Slow-cooked saffron basmati rice with tender masala chicken & raita.',
-            priceInr: 290,
-            category: FoodCategory.biryani,
-            isVeg: false,
-            rating: 4.8,
-            prepMinutes: 20,
-            icon: Icons.dinner_dining_outlined,
-          ),
-          MenuDish(
-            id: 'dish_pbiryani',
-            restaurantId: 'rest_royal',
-            restaurantName: 'Royal Handi Biryani',
-            name: 'Paneer Tikka Subz Biryani',
-            description: 'Char-grilled paneer cubes layered with aromatic spices & raita.',
-            priceInr: 250,
-            category: FoodCategory.biryani,
-            isVeg: true,
-            rating: 4.5,
-            prepMinutes: 18,
-            icon: Icons.rice_bowl,
-          ),
-        ],
       ),
       Restaurant(
         id: 'rest_oven',
@@ -534,34 +703,170 @@ class QuickBiteStore extends ChangeNotifier {
         deliveryMinutes: 26,
         distanceKm: 2.4,
         accentColor: Color(0xFFDC2626),
-        dishes: [
-          MenuDish(
-            id: 'dish_pizza',
-            restaurantId: 'rest_oven',
-            restaurantName: 'Artisan Brick Oven',
-            name: 'Margherita Basil Pizza',
-            description: 'Hand-stretched sourdough crust with San Marzano sauce & mozzarella.',
-            priceInr: 320,
-            category: FoodCategory.pizza,
-            isVeg: true,
-            rating: 4.7,
-            prepMinutes: 16,
-            icon: Icons.local_pizza_outlined,
-          ),
-          MenuDish(
-            id: 'dish_brownie',
-            restaurantId: 'rest_oven',
-            restaurantName: 'Artisan Brick Oven',
-            name: 'Belgian Chocolate Lava Cake',
-            description: 'Warm molten dark chocolate cake with vanilla bean drizzle.',
-            priceInr: 160,
-            category: FoodCategory.desserts,
-            isVeg: true,
-            rating: 4.8,
-            prepMinutes: 10,
-            icon: Icons.cake_outlined,
-          ),
-        ],
+      ),
+    ];
+  }
+
+  static List<MenuDish> _defaultDishes() {
+    return const [
+      MenuDish(
+        id: 'dish_dosa',
+        restaurantId: 'rest_madras',
+        restaurantName: 'Madras Spice Kitchen',
+        name: 'Ghee Roast Masala Dosa',
+        description:
+            'Crispy dosa with spiced potato masala, sambar & 3 chutneys.',
+        priceInr: 140,
+        category: FoodCategory.southIndian,
+        isVeg: true,
+        rating: 4.9,
+        prepMinutes: 12,
+        icon: Icons.bakery_dining_outlined,
+      ),
+      MenuDish(
+        id: 'dish_idli',
+        restaurantId: 'rest_madras',
+        restaurantName: 'Madras Spice Kitchen',
+        name: 'Podi Mini Idli Platter',
+        description:
+            '12 mini idlis tossed in homemade gun-powder & pure ghee.',
+        priceInr: 110,
+        category: FoodCategory.southIndian,
+        isVeg: true,
+        rating: 4.7,
+        prepMinutes: 10,
+        icon: Icons.rice_bowl_outlined,
+      ),
+      MenuDish(
+        id: 'dish_coffee',
+        restaurantId: 'rest_madras',
+        restaurantName: 'Madras Spice Kitchen',
+        name: 'Kumbakonam Filter Coffee',
+        description: 'Traditional brass-dabara frothy decoction filter coffee.',
+        priceInr: 65,
+        category: FoodCategory.beverages,
+        isVeg: true,
+        rating: 4.9,
+        prepMinutes: 5,
+        icon: Icons.coffee_outlined,
+      ),
+      MenuDish(
+        id: 'dish_cbiryani',
+        restaurantId: 'rest_royal',
+        restaurantName: 'Royal Handi Biryani',
+        name: 'Chicken Dum Biryani',
+        description:
+            'Slow-cooked saffron basmati rice with tender masala chicken & raita.',
+        priceInr: 290,
+        category: FoodCategory.biryani,
+        isVeg: false,
+        rating: 4.8,
+        prepMinutes: 20,
+        icon: Icons.dinner_dining_outlined,
+      ),
+      MenuDish(
+        id: 'dish_pbiryani',
+        restaurantId: 'rest_royal',
+        restaurantName: 'Royal Handi Biryani',
+        name: 'Paneer Tikka Subz Biryani',
+        description:
+            'Char-grilled paneer cubes layered with aromatic spices & raita.',
+        priceInr: 250,
+        category: FoodCategory.biryani,
+        isVeg: true,
+        rating: 4.5,
+        prepMinutes: 18,
+        icon: Icons.rice_bowl,
+      ),
+      MenuDish(
+        id: 'dish_pizza',
+        restaurantId: 'rest_oven',
+        restaurantName: 'Artisan Brick Oven',
+        name: 'Margherita Basil Pizza',
+        description:
+            'Hand-stretched sourdough crust with San Marzano sauce & mozzarella.',
+        priceInr: 320,
+        category: FoodCategory.pizza,
+        isVeg: true,
+        rating: 4.7,
+        prepMinutes: 16,
+        icon: Icons.local_pizza_outlined,
+      ),
+      MenuDish(
+        id: 'dish_brownie',
+        restaurantId: 'rest_oven',
+        restaurantName: 'Artisan Brick Oven',
+        name: 'Belgian Chocolate Lava Cake',
+        description:
+            'Warm molten dark chocolate cake with vanilla bean drizzle.',
+        priceInr: 160,
+        category: FoodCategory.desserts,
+        isVeg: true,
+        rating: 4.8,
+        prepMinutes: 10,
+        icon: Icons.cake_outlined,
+      ),
+    ];
+  }
+
+  static List<DeviceLocation> _defaultLocations() {
+    final now = DateTime.now();
+    return [
+      DeviceLocation(
+        id: 'loc_chennai',
+        latitude: 13.0850,
+        longitude: 80.2101,
+        accuracyMeters: 15,
+        label: 'Anna Nagar, Chennai',
+        addressLine: '2nd Avenue, Anna Nagar',
+        capturedAt: now,
+        isMockPreset: true,
+        isCustom: false,
+      ),
+      DeviceLocation(
+        id: 'loc_blr',
+        latitude: 12.9784,
+        longitude: 77.6408,
+        accuracyMeters: 15,
+        label: 'Indiranagar, Bengaluru',
+        addressLine: '100 Feet Road, Indiranagar',
+        capturedAt: now,
+        isMockPreset: true,
+        isCustom: false,
+      ),
+      DeviceLocation(
+        id: 'loc_mum',
+        latitude: 19.0596,
+        longitude: 72.8295,
+        accuracyMeters: 15,
+        label: 'Bandra West, Mumbai',
+        addressLine: 'Hill Road, Bandra West',
+        capturedAt: now,
+        isMockPreset: true,
+        isCustom: false,
+      ),
+    ];
+  }
+
+  static List<SavedPaymentMethod> _defaultPaymentMethods() {
+    return const [
+      SavedPaymentMethod(
+        id: 'pay_upi_default',
+        channel: PaymentChannel.upi,
+        label: 'UPI Instant',
+        detail: 'GPay / PhonePe',
+      ),
+      SavedPaymentMethod(
+        id: 'pay_card_default',
+        channel: PaymentChannel.card,
+        label: 'Credit / Debit Card',
+        detail: 'Visa •••• 4242',
+      ),
+      SavedPaymentMethod(
+        id: 'pay_cod_default',
+        channel: PaymentChannel.cod,
+        label: 'Cash on Delivery',
+        detail: 'Pay at doorstep',
       ),
     ];
   }

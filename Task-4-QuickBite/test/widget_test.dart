@@ -56,4 +56,93 @@ void main() {
     await tapVisible(tester, find.text('Simulate Error'));
     expect(find.text('Global Error Boundary (1)'), findsOneWidget);
   });
+
+  testWidgets(
+      'Dynamic menu CRUD, availability, custom location, and custom payment UI flow',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(430, 920);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const QuickBiteApp(attachProfiler: false));
+    await tester.pumpAndSettle();
+
+    // 1. Add a new dish via New Dish dialog.
+    await tapVisible(tester, find.text('New Dish'));
+    expect(find.text('Add New Menu Item'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Dish Name *'),
+      'Mushroom Pepper Fry',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Kitchen / Restaurant *'),
+      'Chettinad Spice Co',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Price (₹) *'),
+      '195',
+    );
+    await tapVisible(tester, find.widgetWithText(FilledButton, 'Add Dish'));
+    expect(find.text('Mushroom Pepper Fry'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    // 2. Mark newly added dish Unavailable Today via popup menu.
+    await tapVisible(tester, find.byTooltip('Manage menu item').first);
+    await tapVisible(tester, find.text('Mark Unavailable Today'));
+    expect(find.text('Unavailable Today'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    // 3. Delete the newly added dish with confirmation.
+    await tapVisible(tester, find.byTooltip('Manage menu item').first);
+    await tapVisible(tester, find.text('Delete Dish'));
+    await tapVisible(tester, find.widgetWithText(FilledButton, 'Delete'));
+    expect(find.text('Mushroom Pepper Fry'), findsNothing);
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    // 4. Add custom delivery location from Location sheet.
+    await tapVisible(tester, find.byIcon(Icons.location_on_outlined).first);
+    expect(find.text('Delivery Location'), findsOneWidget);
+    await tapVisible(tester, find.text('Add New'));
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Address Label *'),
+      'Study Room',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Street / Landmark *'),
+      '42 Anna Salai, Chennai',
+    );
+    await tapVisible(tester, find.widgetWithText(FilledButton, 'Save Address'));
+    expect(find.textContaining('Study Room'), findsWidgets);
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    // 5. Add dish to cart, open Cart tab, and add a custom payment method.
+    await tapVisible(tester, find.text('Add').first);
+    await tapVisible(tester, find.text('Add to Cart • ₹140'));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    await tapVisible(tester, find.text('Cart'));
+    await tapVisible(tester, find.text('Add Payment'));
+    expect(find.text('Add Payment Method'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Method Name *'),
+      'PhonePe Personal',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'UPI ID *'),
+      'srivikasini@ybl',
+    );
+    await tapVisible(tester, find.widgetWithText(FilledButton, 'Save Method'));
+    expect(find.text('PhonePe Personal'), findsOneWidget);
+    expect(find.text('srivikasini@ybl'), findsOneWidget);
+  });
 }

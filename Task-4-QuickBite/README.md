@@ -15,9 +15,10 @@ Built with **Flutter**, **Dart**, and **Material 3** using INR (`₹`) pricing, 
 ## Features
 
 - **Menu & Restaurant Discovery (`HomeScreen`)**:
-  - Live GPS location selector (browser Geolocation coordinates + quick city presets), search bar, category chips (`All`, `South Indian`, `Biryani`, `Pizza`, `Desserts`, `Beverages`), Veg-only filter, favorite kitchens, and dish customization modal (`+₹40` extra topping).
+  - Live GPS location selector (browser Geolocation coordinates + saved city presets + **Add New** custom delivery addresses with deletion), search bar, category chips (`All`, `South Indian`, `Biryani`, `Pizza`, `Desserts`, `Beverages`), Veg-only filter, favorite kitchens, and dish customization modal (`+₹40` extra topping).
+  - Full menu management persisted via `SharedPreferences`: add new Veg/Non-Veg dishes (**New Dish**), mark items **Unavailable Today** / **Available**, delete unavailable or unwanted default dishes, and **Restore Default Menu**.
 - **Cart & INR Checkout (`CartScreen`)**:
-  - Quantity steppers, promo codes (`WELCOME50` for `₹50` off, `QUICK20` for `20%` off up to `₹120`), 5% GST calculation, free delivery above `₹499`, GPS delivery readout, and payment method selection (`UPI`, `Card`, `Cash on Delivery`).
+  - Quantity steppers, promo codes (`WELCOME50` for `₹50` off, `QUICK20` for `20%` off up to `₹120`), 5% GST calculation, free delivery above `₹499`, GPS delivery readout, and dynamic saved payment methods (**Add Payment** supporting `UPI`, `Card`, `NetBanking`, `Wallet`, and `Cash on Delivery`).
 - **Order Tracking & Camera Photo Review (`OrdersScreen`, `CameraOverlayScreen`)**:
   - 4-stage live order timeline (`Placed` → `Preparing` → `Out for Delivery` → `Delivered`) with push/browser notification alerts.
   - Custom-painted **Camera Overlay** viewfinder (3x3 framing grid + flash indicator) supporting both **Capture Camera** and **Gallery** image upload attached directly to delivered/active orders.
@@ -86,7 +87,7 @@ Task-4-QuickBite/
 
 ## How to Run & Test
 
-### 1. Install Dependencies & Verify (`3` tests passing)
+### 1. Install Dependencies & Verify (`5` tests passing)
 ```powershell
 cd C:\src\codomax-internship\Task-4-QuickBite
 flutter pub get
@@ -110,12 +111,13 @@ flutter run -d chrome --profile
 
 ## Detailed Demo Walkthrough
 
-1. **Menu, GPS Location & Customization (`Menu` Tab)**:
-   - Tap the top location bar → click **Detect Live GPS Coordinates** (or pick a saved city preset) to verify live latitude/longitude detection.
+1. **Menu CRUD, Custom Locations & Customization (`Menu` Tab)**:
+   - Tap the top location bar → click **Detect Live GPS Coordinates**, pick a saved preset, or click **Add New** to save a custom delivery address (or delete custom locations).
+   - Tap **New Dish** to create a custom Veg/Non-Veg menu item, or open the three-dot menu on any dish to mark it **Unavailable Today** or **Delete Dish** (with **Restore Default Menu** when cleared).
    - Test **Veg** filter, category chips (`South Indian`, `Biryani`, `Pizza`), and search (`"dosa"`).
    - Tap **Add** on `"Ghee Roast Masala Dosa"`, check **Add Extra Cheese / Ghee Dip (`+₹40`)**, and add it to Cart.
-2. **Promo Coupons & Checkout (`Cart` Tab)**:
-   - Open **Cart**, apply coupon **`WELCOME50`** (shows `-₹50` discount and live 5% GST recalculation), select **UPI**, and tap **Place Order**.
+2. **Promo Coupons & Custom Payments (`Cart` Tab)**:
+   - Open **Cart**, apply coupon **`WELCOME50`** (shows `-₹50` discount and live 5% GST recalculation), tap **Add Payment** to add a custom UPI/Card/NetBanking/Wallet/COD option or pick an existing payment method, and tap **Place Order**.
 3. **Live Order Timeline & Camera Overlay (`Orders` Tab)**:
    - Tap **Advance Status** to progress the order (`Order Placed` → `Preparing in Kitchen` → `Out for Delivery` → `Delivered`) and trigger notifications.
    - Tap **Camera / Gallery Photo** to open the **Camera Overlay** viewfinder, toggle the framing grid, capture/upload an image via **Capture Camera** or **Gallery**, add a note, and attach it to the order.

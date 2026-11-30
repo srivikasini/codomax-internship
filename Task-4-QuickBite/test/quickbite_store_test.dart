@@ -75,7 +75,7 @@ void main() {
       );
       await store.initialize();
 
-      final dosa = store.restaurants.first.dishes.first; // ₹140
+      final dosa = store.allDishes.first; // ₹140
       store.addToCart(dosa, extraTopping: true); // ₹180
       expect(store.cartSubtotalInr, 180);
       expect(store.cartDeliveryFeeInr, 29);
@@ -113,7 +113,7 @@ void main() {
       expect(store.locationPermission, DevicePermissionState.denied);
       expect(telemetry.errorCount, 1);
 
-      store.addToCart(store.restaurants.first.dishes.first);
+      store.addToCart(store.allDishes.first);
       final order = await store.placeOrder();
       expect(order, isNotNull);
       expect(hardware.notificationsSent, 1);
@@ -130,6 +130,92 @@ void main() {
         note: 'Hot and crispy!',
       );
       expect(store.orders.first.reviewPhoto, isNotNull);
+    });
+
+    test(
+        'supports dynamic menu CRUD, availability, custom locations, payment methods, and persistence',
+        () async {
+      final telemetry = ErrorTelemetryService();
+      final hardware = _FakeHardwareAdapter();
+      final store = QuickBiteStore(
+        config: AppConfig.fromDartDefines(),
+        errorTelemetry: telemetry,
+        hardwareAdapter: hardware,
+      );
+      await store.initialize();
+
+      final initialCount = store.allDishes.length;
+      final customDish = await store.addDish(
+        name: 'Paneer Tikka Platter',
+        restaurantName: 'Spice Garden Kitchen',
+        priceInr: 260,
+        category: FoodCategory.southIndian,
+        isVeg: true,
+        description: 'Smoky tandoor paneer cubes with mint chutney.',
+        prepMinutes: 20,
+      );
+      expect(store.allDishes.length, initialCount + 1);
+      expect(store.allDishes.first.id, customDish.id);
+
+      // Marking dish unavailable prevents cart additions and removes active cart items.
+      store.addToCart(customDish);
+      expect(store.cartCount, 1);
+      await store.toggleDishAvailability(customDish.id);
+      final toggledDish =
+          store.allDishes.firstWhere((d) => d.id == customDish.id);
+      expect(toggledDish.isAvailable, isFalse);
+      expect(store.cartCount, 0);
+      store.addToCart(toggledDish);
+      expect(store.cartCount, 0);
+
+      // Deleting a default dish removes it, and restoreDefaultMenu recovers defaults.
+      final defaultDish = store.allDishes.firstWhere((d) => !d.isCustom);
+      await store.deleteDish(defaultDish.id);
+      expect(store.allDishes.any((d) => d.id == defaultDish.id), isFalse);
+
+      // Add & select custom location and payment method.
+      final initialLocCount = store.savedLocations.length;
+      final customLoc = await store.addCustomLocation(
+        label: 'Hostel Block B',
+        addressLine: 'Room 204, Guindy Campus, Chennai',
+      );
+      expect(store.savedLocations.length, initialLocCount + 1);
+      expect(store.selectedLocation.id, customLoc.id);
+
+      final initialPayCount = store.paymentMethods.length;
+      final customPay = await store.addPaymentMethod(
+        channel: PaymentChannel.upi,
+        label: 'GPay Personal',
+        detail: 'srivi@okaxis',
+      );
+      expect(store.paymentMethods.length, initialPayCount + 1);
+      expect(store.selectedPaymentMethod.id, customPay.id);
+
+      // Reload into a fresh store instance to confirm SharedPreferences persistence.
+      final reloadedStore = QuickBiteStore(
+        config: AppConfig.fromDartDefines(),
+        errorTelemetry: telemetry,
+        hardwareAdapter: hardware,
+      );
+      await reloadedStore.initialize();
+      expect(reloadedStore.allDishes.any((d) => d.id == customDish.id), isTrue);
+      expect(
+          reloadedStore.allDishes.any((d) => d.id == defaultDish.id), isFalse);
+      expect(
+          reloadedStore.savedLocations.any((l) => l.id == customLoc.id), isTrue);
+      expect(
+          reloadedStore.paymentMethods.any((p) => p.id == customPay.id), isTrue);
+
+      // Delete custom location & payment method, and restore default menu.
+      await reloadedStore.deleteSavedLocation(customLoc.id);
+      expect(
+          reloadedStore.savedLocations.any((l) => l.id == customLoc.id), isFalse);
+      await reloadedStore.deletePaymentMethod(customPay.id);
+      expect(reloadedStore.paymentMethods.any((p) => p.id == customPay.id),
+          isFalse);
+      await reloadedStore.restoreDefaultMenu();
+      expect(
+          reloadedStore.allDishes.any((d) => d.id == defaultDish.id), isTrue);
     });
   });
 }
