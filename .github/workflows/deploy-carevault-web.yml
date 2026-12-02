@@ -1,0 +1,46 @@
+name: Deploy CareVault Live Web Demo
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "Task-5-CareVault/**"
+      - ".github/workflows/deploy-carevault-web.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Build CareVault Web Release
+        working-directory: Task-5-CareVault
+        run: |
+          flutter pub get
+          flutter build web --release --dart-define=APP_ENV=prod --base-href /codomax-internship/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: Task-5-CareVault/build/web
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
